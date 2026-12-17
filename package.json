@@ -1,0 +1,25 @@
+{
+  "name": "ai-toolkit-plugin",
+  "version": "0.1.0",
+  "description": "OpenCode V2 AI Toolkit plugin",
+  "type": "module",
+  "exports": {
+    ".": "./server.js",
+    "./tui": "./tui.tsx",
+    "./rpc": "./rpc.js"
+  },
+  "files": ["*.js", "*.mjs", "*.tsx", "!*.test.mjs", "scripts", "agents"],
+  "scripts": { "test": "node --test *.test.mjs tests/*.test.mjs test/catalog-source.test.mjs" },
+  "engines": { "node": ">=22.20" },
+  "dependencies": {
+    "@opencode/plugin": "2.5.1",
+    "jsonc-parser": "3.3.1",
+    "yaml": "2.8.2",
+    "yauzl": "3.4.0"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  }
+}
