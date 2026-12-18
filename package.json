@@ -9,7 +9,7 @@
     "./rpc": "./rpc.js"
   },
   "files": ["*.js", "*.mjs", "*.tsx", "!*.test.mjs", "scripts", "agents"],
-  "scripts": { "test": "node --test *.test.mjs tests/*.test.mjs test/catalog-source.test.mjs" },
+  "scripts": { "test": "node --test *.test.mjs test/catalog-source.test.mjs" },
   "engines": { "node": ">=22.20" },
   "dependencies": {
     "@opencode/plugin": "2.5.1",

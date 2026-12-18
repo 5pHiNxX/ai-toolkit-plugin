@@ -66,38 +66,33 @@ The plugin never modifies or removes an existing agent, even one whose prompt
 matches an older Toolkit definition; such IDs are shown as conflicts and remain
 under native configuration control. Runtime-created definitions retain the
 SDK's base permissions and append Toolkit agent rules. They do not
-change the global default agent or write global configuration. Their configured
-OpenAI models require the user's own provider credentials and model access.
-The existing primary `plan` hook requires an OpenAI session model and routes
-it to `openai/gpt-6.2-sol#high`; auxiliary and other-agent requests are unchanged.
+change the global default agent or write global configuration. Bundled agents
+do not specify a model, provider, or variant, and the plugin does not route
+session models. Choose models using OpenCode's native controls and configuration;
+existing agent model settings remain under native configuration control.
+
+If you opt into the bundled Orchestrator and want it to delegate to the
+built-in `build` agent, configure `build` for both primary and subagent use;
+it is primary-only by default. Manually merge the following into your OpenCode
+configuration after reviewing existing settings. The plugin never writes it.
+
+```json
+{
+  "agents": {
+    "build": { "mode": "all" }
+  }
+}
+```
 
 To migrate legacy native agents without silent changes, keep using the legacy
 plugin until you are ready. Alternatively, first back up only definitions you
 have identified as your own Toolkit-managed agents, then remove those known
 definitions from your native configuration before explicitly enabling bundled
 runtime agents. Do not remove unrelated or uncertain definitions. Review native
-disabled entries and saved Toolkit agent toggles, and configure your preferred
-default agent and provider credentials as appropriate. The plugin does not
+disabled entries and saved Toolkit agent toggles. The plugin does not
 perform this migration for you.
 
-An optional **manual** native configuration, if desired, is shown below.
-Merge it into your own configuration after reviewing existing values; the
-plugin does not write it. Set provider credentials and verify model access
-separately. Primary agent choice does not itself switch a session's model.
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "default_agent": "plan",
-  "agents": {
-    "build": { "mode": "all", "model": "openai/gpt-6.1-terra#high" },
-    "plan": { "model": "openai/gpt-6.2-sol#high" }
-  },
-  "experimental": { "subagent_depth": 2 }
-}
-```
-
-`experimental.subagent_depth` is optional. The SDK's `Agent.Info.default` includes broad base permissions.
+The SDK's `Agent.Info.default` includes broad base permissions.
 Global configuration rules are normally merged for native agents, but the
 effective global-rule merge for plugin-created agents has not been verified.
 Do not opt into runtime-created agents where that uncertainty could bypass

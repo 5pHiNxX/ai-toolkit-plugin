@@ -1,7 +1,6 @@
 ---
 description: Designs levels, encounters, quests and dialogue for game projects.
 mode: subagent
-model: openai/gpt-6.2-sol#high
 permissions:
   - action: execute
     resource: "*"
