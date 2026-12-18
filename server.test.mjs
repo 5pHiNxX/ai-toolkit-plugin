@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import plugin from './server.js';
 
-test('invalid catalog does not prevent RPC registration', async () => {
+test('setup and RPC work without a session model API, even with an invalid catalog', async () => {
   let handlers;
   const ctx = {
     options: { catalog: { path: 'relative-invalid' } },
     location: { directory: process.cwd() },
     storage: { get: async () => undefined, set: async () => {} },
-    session: { hook: async () => {} },
     skill: { transform: async () => {} },
     rpc: { register: async (_contract, value) => { handlers = value; } },
     event: { subscribe: async function* () {} },

@@ -1,7 +1,6 @@
 ---
 description: Coordinates an approved game development plan across specialized roles.
 mode: primary
-model: openai/gpt-6.2-sol#medium
 permissions:
   - action: execute
     resource: "*"

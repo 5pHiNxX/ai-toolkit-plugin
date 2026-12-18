@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createController } from './core.mjs';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml } from 'yaml';
@@ -145,7 +145,6 @@ test('managed agents register in an empty registry without replacing collisions 
   const game = records.find((item) => item.id === 'gameplay-developer');
   assert.equal(game.mode, 'subagent');
   assert.ok(game.permissions.length);
-  assert.equal(game.model.providerID, 'openai');
   for (const id of ['orchestrator', 'gameplay-developer', 'game-orchestrator']) {
     const raw = readFileSync(new URL(`./agents/${id}.md`, import.meta.url), 'utf8');
     const expected = parseYaml(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(raw)[1]);
@@ -153,15 +152,46 @@ test('managed agents register in an empty registry without replacing collisions 
     assert.equal(actual.mode, expected.mode);
     assert.equal(actual.description, expected.description);
     assert.deepEqual(actual.permissions, [{ action: 'shell', resource: '*', effect: 'ask' }, ...expected.permissions]);
-    const [providerID, model] = expected.model.split('/');
-    const [modelID, variant] = model.split('#');
-    assert.deepEqual(actual.model, { providerID, id: modelID, variant });
+    assert.equal(Object.hasOwn(actual, 'model'), false);
   }
   await controller.toggle('agent', 'gameplay-developer');
   assert.ok(!(await agent.list()).some((item) => item.id === 'gameplay-developer'));
   await controller.toggle('agent', 'gameplay-developer');
   assert.ok((await agent.list()).some((item) => item.id === 'gameplay-developer'));
   await assert.rejects(controller.toggle('agent', 'code-reviewer'), /conflict/i);
+});
+
+test('all bundled agent metadata and registered definitions are model-free', async () => {
+  const files = readdirSync(new URL('./agents/', import.meta.url)).filter((file) => /^[a-z][a-z0-9-]*\.md$/u.test(file));
+  assert.equal(files.length, 11);
+  let transform;
+  const agent = {
+    transform: async (fn) => { transform = fn; },
+    list: async () => {
+      const entries = new Map();
+      transform({
+        get: (id) => entries.get(id),
+        update: (id, fn) => { const draft = { id, permissions: [] }; fn(draft); entries.set(id, draft); },
+      });
+      return [...entries.values()];
+    },
+  };
+  const controller = createController({ storage: { get: async () => undefined }, skill: { transform: async () => {} }, agent, registerAgents: true });
+  await controller.start();
+  const records = await agent.list();
+  assert.equal(records.length, files.length);
+  for (const file of files) {
+    const raw = readFileSync(new URL(`./agents/${file}`, import.meta.url), 'utf8');
+    const metadata = parseYaml(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(raw)[1]);
+    const actual = records.find(({ id }) => id === file.slice(0, -3));
+    assert.ok(actual, file);
+    for (const key of ['model', 'provider', 'providerID', 'variant']) {
+      assert.equal(Object.hasOwn(metadata, key), false, `${file} metadata: ${key}`);
+      assert.equal(Object.hasOwn(actual, key), false, `${file} definition: ${key}`);
+    }
+    assert.equal(actual.mode, metadata.mode);
+    assert.deepEqual(actual.permissions, metadata.permissions);
+  }
 });
 
 test('matching legacy prompt with different settings remains a conflict and is never removed', async () => {

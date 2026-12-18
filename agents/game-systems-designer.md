@@ -1,7 +1,6 @@
 ---
 description: Designs game rules, balance and playable prototype specifications.
 mode: subagent
-model: openai/gpt-6.2-sol#high
 permissions:
   - action: execute
     resource: "*"

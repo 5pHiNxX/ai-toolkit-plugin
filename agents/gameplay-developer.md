@@ -1,7 +1,6 @@
 ---
 description: Implements scoped game runtime mechanics and verifies them.
 mode: subagent
-model: openai/gpt-6.1-terra#high
 permissions:
   - action: execute
     resource: "*"

@@ -101,9 +101,7 @@ export function createController({ repo, catalogId = 'ai-toolkit', defaultProfil
         const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim();
         const id = file.slice(0, -3);
         const metadata = parseYaml(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(raw)[1]);
-        const [providerID, modelAndVariant] = metadata.model.split('/');
-        const [model, variant] = modelAndVariant.split('#');
-        definitions.set(id, { description: metadata.description, mode: metadata.mode, permissions: metadata.permissions, model: { providerID, id: model, ...(variant ? { variant } : {}) }, system: body + marker });
+        definitions.set(id, { description: metadata.description, mode: metadata.mode, permissions: metadata.permissions, system: body + marker });
         agentSources.add(id);
       }
       const saved = await storage.get('disabledAgents');

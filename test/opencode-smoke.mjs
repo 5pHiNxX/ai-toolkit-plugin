@@ -278,7 +278,7 @@ try {
   const info = packed[0];
   assert.equal(path.basename(info.filename), info.filename);
   const rootFiles = new Set(['package.json', 'README.md', 'LICENSE', 'LICENSE.md', 'server.js', 'rpc.js', 'tui.tsx',
-    'agent-routing.mjs', 'catalog-source.mjs', 'core.mjs', 'preflight.mjs', 'project-selection.mjs', 'sidebar-state.mjs', 'ui.mjs']);
+    'catalog-source.mjs', 'core.mjs', 'preflight.mjs', 'project-selection.mjs', 'sidebar-state.mjs', 'ui.mjs']);
   const scriptFiles = new Set(['unique-json.mjs', 'skillset.mjs', 'skill-selectors.mjs', 'skill-lock-identity.mjs',
     'skill-classification.mjs', 'profile.mjs', 'obsolete-agents.mjs', 'generate-skillsets.mjs']);
   for (const { path: file } of info.files) {

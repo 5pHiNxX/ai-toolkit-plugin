@@ -6,12 +6,10 @@ import { createController } from './core.mjs';
 import { resolveCatalog } from './catalog-source.mjs';
 import { preflightCatalog } from './preflight.mjs';
 import { Toolkit } from './rpc.js';
-import { enforcePlanModel } from './agent-routing.mjs';
 
 export default Plugin.define({
   id: 'ai-toolkit',
   async setup(ctx) {
-    await ctx.session.hook('experimental.model.resolve', enforcePlanModel);
     const locationHash = createHash('sha256').update(ctx.location.directory).digest('hex');
     const cacheBase = process.env.XDG_CACHE_HOME && isAbsolute(process.env.XDG_CACHE_HOME)
       ? process.env.XDG_CACHE_HOME : join(homedir(), '.cache');
