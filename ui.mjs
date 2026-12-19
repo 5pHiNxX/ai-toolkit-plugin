@@ -14,12 +14,37 @@ export async function showToolkit(context, rpc) {
           { title: 'Skillsets', value: 'skillset', description: `${view.selection.skillsets.length} selected` },
           { title: 'Skills', value: 'skill', description: `${view.skills.filter((item) => item.active).length} active` },
           { title: 'Agents', value: 'agent', description: `${(view.agents ?? []).filter((item) => item.active).length} active` },
+          ...(view.catalogAgents ? [{ title: 'Default agent', value: 'agent-default', description: view.defaultAgent ?? 'Use OpenCode default' }] : []),
+          ...(view.agentWarning ? [{ title: 'Agent status', value: 'agent-status', description: view.agentWarning }] : []),
+          ...(view.agentRegistrationDisabled ? [{ title: 'Agent registration disabled', value: 'agent-opt-in', description: 'Set AI_TOOLKIT_REGISTER_AGENTS=1 before starting the server; see README.' }] : []),
           ...(view.selectionSource === 'local' ? [{ title: 'Save selection in project', value: 'save-project', description: 'Create .opencode/ai-toolkit.json for version control' }] : []),
         ],
       });
       if (!kind) return;
       if (kind === 'catalog-status') {
         await context.ui.dialog.alert({ title: 'AI Toolkit catalog', message: view.catalogMessage });
+        continue;
+      }
+      if (kind === 'agent-status' || kind === 'agent-opt-in') {
+        await context.ui.dialog.alert({ title: 'AI Toolkit agents', message: kind === 'agent-status' ? view.agentWarning : 'Set AI_TOOLKIT_REGISTER_AGENTS=1 before starting the server. Review native disabled agents and permissions first; see the README.' });
+        continue;
+      }
+      if (kind === 'agent-default') {
+        const selected = await context.ui.dialog.select({
+          title: 'AI Toolkit — Default agent',
+          options: [
+            { title: 'Use OpenCode default', value: '__native__' },
+            ...view.agents.filter((item) => item.defaultEligible)
+              .map((item) => ({ title: `${item.id === view.defaultAgent ? '[x] ' : ''}${item.id}`, value: item.id, description: item.description })),
+          ],
+        });
+        if (!selected) continue;
+        try {
+          view = await rpc.setDefaultAgent({ id: selected === '__native__' ? null : selected }, request);
+          await context.data.location.agent.sync(location);
+        } catch (error) {
+          context.ui.toast.show({ title: 'AI Toolkit', message: String(error.message ?? error), variant: 'error' });
+        }
         continue;
       }
       if (kind === 'save-project') {
@@ -36,12 +61,12 @@ export async function showToolkit(context, rpc) {
         const id = await context.ui.dialog.select({
           title: `AI Toolkit — ${kind} (Enter: toggle, Esc: back)`,
           options: items.map((item) => {
-            const active = kind === 'skill' || kind === 'agent' ? item.active : selected.includes(item.id);
+            const active = kind === 'agent' ? (item.selected ?? item.active) : kind === 'skill' ? item.active : selected.includes(item.id);
             return {
-              title: `${active ? '[x]' : '[ ]'} ${item.id}`,
+              title: `${active ? '[x]' : '[ ]'} ${item.id}${kind === 'agent' && item.id === view.defaultAgent ? ' (default)' : ''}`,
               value: item.id,
               description: [item.description, ...(item.warnings ?? []), item.conflict ? 'Conflicting non-Toolkit agent' : '', item.installed === false || item.available === false ? 'Not installed' : ''].filter(Boolean).join(' — '),
-              disabled: item.installed === false || item.available === false || item.conflict,
+              disabled: kind === 'agent' && item.selected ? false : item.installed === false || item.available === false || item.conflict,
             };
           }),
           search: (query, options) => options.filter((item) =>
@@ -49,10 +74,11 @@ export async function showToolkit(context, rpc) {
         });
         if (!id) break;
         try {
+          let sessionSwitch;
           if (kind === 'agent' && items.find((item) => item.id === id)?.active) {
             const route = context.ui.router.current();
             const session = route?.type === 'session' ? context.data.session.get(route.sessionID) : undefined;
-            if (session && (session.agent === id || (id === 'orchestrator' && !session.agent))) {
+            if (session && (session.agent === id || (!session.agent && view.defaultAgent === id))) {
               await context.data.location.agent.sync(location);
               const alternatives = (context.data.location.agent.list(location) ?? [])
                 .filter((item) => item.id !== id && !item.hidden && item.mode !== 'subagent');
@@ -61,10 +87,31 @@ export async function showToolkit(context, rpc) {
                 options: alternatives.map((item) => ({ title: item.name ?? item.id, value: item.id, description: item.description })),
               });
               if (!replacement) continue;
-              await context.client.session.switchAgent({ sessionID: session.id, agent: replacement });
+              sessionSwitch = { sessionID: session.id, agent: replacement };
             }
           }
           view = await rpc.toggle({ kind, id }, request);
+          if (sessionSwitch) {
+            const token = view.agentUndoToken;
+            if (!token) throw new Error('Agent disable was not confirmed; session was not switched.');
+            try {
+              await context.client.session.switchAgent(sessionSwitch);
+            } catch (switchError) {
+              const details = [`Session switch failed: ${String(switchError.message ?? switchError)}`];
+              try {
+                view = await rpc.undoAgentDisable({ token }, request);
+                details.push('Previous agent selection and Toolkit default restored.');
+              } catch (error) {
+                details.push(`Agent restoration failed: ${String(error.message ?? error)}`);
+              } finally {
+                try { view = await rpc.list({}, request); }
+                catch (error) { details.push(`Toolkit view refresh failed: ${String(error.message ?? error)}`); }
+                try { await context.data.location.agent.sync(location); }
+                catch (error) { details.push(`Agent list refresh failed: ${String(error.message ?? error)}`); }
+              }
+              throw new Error(details.join(' '));
+            }
+          }
           if (kind === 'agent') await context.data.location.agent.sync(location);
           else await context.data.location.skill.sync(location);
         } catch (error) {

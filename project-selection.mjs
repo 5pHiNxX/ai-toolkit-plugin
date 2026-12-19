@@ -10,6 +10,10 @@ export function projectSelection(directory) {
   let snapshot;
   let folderIdentity;
   const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+  const sameVersion = (a, b) => same(a, b) && a.size === b.size &&
+    a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+  const sameSnapshot = (a, b) => a === undefined || b === undefined
+    ? a === b : a.text === b.text && sameVersion(a.info, b.info);
 
   function checkFolder() {
     const info = lstatSync(folder, { throwIfNoEntry: false });
@@ -26,21 +30,24 @@ export function projectSelection(directory) {
 
   function read() {
     if (!checkFolder()) return undefined;
-    const info = lstatSync(file, { throwIfNoEntry: false });
+    const info = lstatSync(file, { throwIfNoEntry: false, bigint: true });
     if (!info) return undefined;
-    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) throw new Error(`Unsafe project selection: ${file}`);
+    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1n) throw new Error(`Unsafe project selection: ${file}`);
     const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
-      if (!same(info, fstatSync(fd))) throw new Error(`Project selection changed: ${file}`);
-      const value = readFileSync(fd, 'utf8');
+      if (!sameVersion(info, fstatSync(fd, { bigint: true }))) throw new Error(`Project selection changed: ${file}`);
+      const text = readFileSync(fd, 'utf8');
+      const after = fstatSync(fd, { bigint: true });
+      const pathInfo = lstatSync(file, { throwIfNoEntry: false, bigint: true });
+      if (!pathInfo || !sameVersion(info, after) || !sameVersion(info, pathInfo)) throw new Error(`Project selection changed: ${file}`);
       checkFolder();
-      return value;
+      return { text, info: after };
     } finally { closeSync(fd); }
   }
 
   function load() {
     snapshot = read();
-    return snapshot === undefined ? undefined : parseUniqueJson(snapshot.replace(/^\uFEFF/u, ''), file);
+    return snapshot === undefined ? undefined : parseUniqueJson(snapshot.text.replace(/^\uFEFF/u, ''), file);
   }
 
   function create(value) {
@@ -48,26 +55,40 @@ export function projectSelection(directory) {
     if (!checkFolder()) mkdirSync(folder, { recursive: false });
     checkFolder();
     const text = `${JSON.stringify(value, null, 2)}\n`;
-    writeFileSync(file, text, { flag: 'wx' });
+    const fd = openSync(file, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0), 0o666);
+    let written;
+    try { writeFileSync(fd, text); fsyncSync(fd); written = fstatSync(fd, { bigint: true }); } finally { closeSync(fd); }
     checkFolder();
-    snapshot = text;
+    const created = read();
+    if (!created || !same(written, created.info) || created.text !== text ||
+        written.size !== created.info.size || written.mtimeNs !== created.info.mtimeNs) {
+      throw new Error(`Project selection changed externally: ${file}`);
+    }
+    snapshot = created;
   }
 
   function save(value) {
-    if (snapshot === undefined || read() !== snapshot) throw new Error(`Project selection changed externally: ${file}`);
+    if (snapshot === undefined || !sameSnapshot(read(), snapshot)) throw new Error(`Project selection changed externally: ${file}`);
     const text = `${JSON.stringify(value, null, 2)}\n`;
     const temporary = join(folder, `.ai-toolkit-${randomUUID()}.tmp`);
     let created = false;
     try {
       const fd = openSync(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0), 0o600);
       created = true;
-      try { writeFileSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
-      if (read() !== snapshot) throw new Error(`Project selection changed externally: ${file}`);
+      let written;
+      try { writeFileSync(fd, text); fsyncSync(fd); written = fstatSync(fd, { bigint: true }); } finally { closeSync(fd); }
+      if (!sameSnapshot(read(), snapshot)) throw new Error(`Project selection changed externally: ${file}`);
       checkFolder();
+      // Another process can still replace the file between this check and rename.
       renameSync(temporary, file);
       created = false;
       checkFolder();
-      snapshot = text;
+      const saved = read();
+      if (!saved || !same(written, saved.info) || saved.text !== text ||
+          written.size !== saved.info.size || written.mtimeNs !== saved.info.mtimeNs) {
+        throw new Error(`Project selection changed externally: ${file}`);
+      }
+      snapshot = saved;
     } finally {
       if (created) {
         try { if (checkFolder()) unlinkSync(temporary); } catch { /* Leave an orphan rather than follow a changed directory. */ }
