@@ -129,7 +129,7 @@ function safeEntry(name) {
   if (segments[0] === '.runtime') {
     if (!(segments.length === 1 && directory) &&
         !(segments.length === 2 && segments[1] === 'skill-inventory.json' && !directory)) throw new Error('Unexpected runtime archive content');
-  } else if (['skills', 'skillsets', 'profiles', 'external-skills'].includes(segments[0])) {
+  } else if (['skills', 'skillsets', 'profiles', 'external-skills', 'agents'].includes(segments[0])) {
     if (segments.length === 1 && !directory) throw new Error('Invalid catalog directory');
   } else if (segments.length !== 1 || directory ||
       !/^(?:ai-toolkit\.catalog\.json|LICENSE(?:\.(?:txt|md))?|NOTICE(?:\.(?:txt|md))?)$/.test(segments[0])) {

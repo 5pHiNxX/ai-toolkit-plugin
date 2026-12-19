@@ -20,3 +20,22 @@ test('refuses writes after the project selection directory is replaced', (t) => 
   assert.throws(() => project.save({ changed: true }), /changed|unsafe/i);
   assert.equal(readFileSync(file, 'utf8'), '{"old":true}');
 });
+
+test('rejects project file ABA even when the original bytes return', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'toolkit-aba-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, '.opencode'));
+  const file = join(root, '.opencode/ai-toolkit.json');
+  const original = `${JSON.stringify({ value: 'original' }, null, 2)}\n`;
+  writeFileSync(file, original);
+  const first = projectSelection(root);
+  const second = projectSelection(root);
+  first.load();
+  second.load();
+  second.save({ value: 'changed' });
+  second.save({ value: 'original' });
+  assert.equal(readFileSync(file, 'utf8'), original);
+  assert.throws(() => first.save({ value: 'stale' }), /changed externally/i);
+  assert.throws(() => first.save({ value: 'still stale' }), /changed externally/i);
+  assert.equal(readFileSync(file, 'utf8'), original);
+});

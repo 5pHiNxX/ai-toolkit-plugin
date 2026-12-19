@@ -3,6 +3,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readUniqueJson } from './scripts/unique-json.mjs';
 import { loadSkillsets, resolveSkillsets } from './scripts/skillset.mjs';
 import { loadProfiles, resolveProfiles } from './scripts/profile.mjs';
+import { loadCatalogAgents } from './catalog-agents.mjs';
 
 // Reject links on every component before any catalog-controlled file is read.
 export function safePath(root, path, optional = false) {
@@ -24,6 +25,7 @@ export function safePath(root, path, optional = false) {
 
 export async function preflightCatalog({ root, defaultProfile }) {
   root = realpathSync(root);
+  loadCatalogAgents(root);
   const inventory = readUniqueJson(safePath(root, '.runtime/skill-inventory.json'), 'inventory');
   if (!Array.isArray(inventory?.skills)) throw new Error('Invalid catalog inventory');
   for (const skill of inventory.skills) {

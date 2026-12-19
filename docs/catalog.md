@@ -1,7 +1,7 @@
 # Authoring an AI Toolkit catalog
 
 A catalog is **data**, not an npm package or plugin. It supplies inventory,
-profiles, skillsets and skill files to the separately installed
+profiles, skillsets, skill files and optional agents to the separately installed
 `ai-toolkit-plugin`. The plugin does not ship a catalog or download one by
 default. Only publish or use content you have the right to distribute.
 
@@ -104,6 +104,48 @@ When asked for a greeting, respond politely and concisely.
 ```
 
 ## Format and resolution
+
+### Catalog agents
+
+Add an optional flat `agents/` directory with files named `<id>.md`, where the
+ID is lowercase kebab-case. For example, `agents/reviewer.md`:
+
+```markdown
+---
+description: Reviews changes for correctness.
+mode: subagent
+model: openai/example-model#high
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+---
+
+Review the changes and report actionable findings without editing files.
+```
+
+UTF-8 Markdown frontmatter must contain a nonempty `description`; its nonempty
+body is the system prompt. Supported optional fields are `name` (must match the
+filename), `mode` (`primary`, `subagent` or `all`, default `primary`), `model`
+(`provider/model` optionally followed by `#variant`), `permissions` (ordered
+OpenCode V2 `action`/`resource`/`effect` rules), `hidden`, `color`, positive
+`steps`, and `request` with `headers` and/or `body`. Unsupported or malformed
+fields, links, nested files, and invalid filenames are rejected rather than
+silently ignored. Rules are appended to OpenCode's default agent permissions;
+review the complete effective permission policy before enabling agents.
+
+Agents begin unselected. `/toolkit` can activate them and select an active,
+visible `primary` or `all` agent as the location's default. Clear the override
+to return to the native OpenCode default. Saved selections are isolated per
+location (including workspace ID) and catalog ID and can be exported into the
+project selection file, which is shared by locations using that directory.
+Previously selected missing or conflicting agents remain visible for deselection
+without changing native agents.
+Changing a default does not change agents already stored on sessions. The
+plugin requires the process-wide `AI_TOOLKIT_REGISTER_AGENTS=1` opt-in and does
+not replace native agent IDs. See its README for important permission and native
+disabled-agent limitations. Catalog agents can contain arbitrary instructions,
+model choices and permissions: review them and their provenance before use.
 
 Use UTF-8 JSON with unique keys. The version 1 manifest accepts only
 `version`, `id` and optional `defaultProfile`. IDs are case-sensitive:
@@ -222,7 +264,7 @@ selection before migrating it to a new catalog ID.
 
    Explicitly naming `.runtime/skill-inventory.json` matters: hidden files are
    commonly omitted by archive tools. If used, include `external-skills/` and
-   permitted root license/notice files explicitly too. Include complete skill
+   `agents/`, if present, and permitted root license/notice files explicitly too. Include complete skill
    directories, but do not include other `.runtime` data, repository metadata,
    npm packages, or unrelated files. Inspect the archive with
    `unzip -l ../example-catalog.zip`.
