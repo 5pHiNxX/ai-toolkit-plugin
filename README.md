@@ -1,10 +1,9 @@
 # AI Toolkit plugin
 
-Standalone OpenCode V2 plugin targeting the 2.5.1 plugin API. The npm package
-contains no agent definitions or skill catalog. The package is not published
-yet; there is no default catalog download.
+Standalone OpenCode V2 plugin targeting the 2.5.1 plugin API. The [npm package](https://www.npmjs.com/package/ai-toolkit-plugin)
+contains no agent definitions or skill catalog; there is no default catalog download.
 
-After the npm release, install the published plugin globally in OpenCode with:
+Install the plugin globally in OpenCode with:
 
 ```sh
 opencode plugin add ai-toolkit-plugin
