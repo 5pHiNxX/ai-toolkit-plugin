@@ -217,8 +217,7 @@ proves bytes match a pin, not that those bytes are safe or trustworthy.
 
 ## Validate locally
 
-After the plugin is available, use an absolute path to this directory in a
-project's `opencode.jsonc`:
+Use an absolute path to this directory in a project's `opencode.jsonc`:
 
 ```jsonc
 {
