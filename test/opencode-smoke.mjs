@@ -162,6 +162,8 @@ async function fixture() {
   await jsonFile('catalog/profiles/minimal.json', { schemaVersion: 1, name: 'minimal', description: 'Minimal', skillsets: [], include: ['sample'] });
   await mkdir(dir('catalog', 'skills', 'sample'), { recursive: true });
   await writeFile(dir('catalog', 'skills', 'sample', 'SKILL.md'), '---\nname: sample\ndescription: Sample\n---\nSample body\n', { flag: 'wx' });
+  await mkdir(dir('catalog', 'agents'));
+  await writeFile(dir('catalog', 'agents', 'catalog-writer.md'), '---\ndescription: Synthetic writer\nmode: primary\nmodel: openai/example#high\npermissions:\n  - action: edit\n    resource: "*"\n    effect: deny\n---\nWrite carefully.\n', { flag: 'wx' });
 }
 
 async function serve(label, installed, options, checks, { registerAgents = false, phase } = {}) {
@@ -170,7 +172,7 @@ async function serve(label, installed, options, checks, { registerAgents = false
   await writeFile(path.join(config, 'opencode.json'), JSON.stringify({ plugins: [{ package: installed, options }] }, null, 2));
   const args = ['serve', '--hostname', '127.0.0.1', '--port', '0'];
   const childEnv = registerAgents ? { ...env, AI_TOOLKIT_REGISTER_AGENTS: '1' } : env;
-  const scope = registerAgents ? 'AI_TOOLKIT_REGISTER_AGENTS=1 for this server process only' : 'bundled agent registration not opted in';
+  const scope = registerAgents ? 'AI_TOOLKIT_REGISTER_AGENTS=1 for this server process only' : 'catalog agent registration not opted in';
   report.commands.push({ label, environment: scope });
   console.log(`${label}: ${scope}`);
   commandRecord(opencode, args, dir('project'));
@@ -278,19 +280,19 @@ try {
   const info = packed[0];
   assert.equal(path.basename(info.filename), info.filename);
   const rootFiles = new Set(['package.json', 'README.md', 'LICENSE', 'LICENSE.md', 'server.js', 'rpc.js', 'tui.tsx',
-    'catalog-source.mjs', 'core.mjs', 'preflight.mjs', 'project-selection.mjs', 'sidebar-state.mjs', 'ui.mjs']);
+    'catalog-source.mjs', 'catalog-agents.mjs', 'core.mjs', 'preflight.mjs', 'project-selection.mjs', 'sidebar-state.mjs', 'ui.mjs']);
   const scriptFiles = new Set(['unique-json.mjs', 'skillset.mjs', 'skill-selectors.mjs', 'skill-lock-identity.mjs',
-    'skill-classification.mjs', 'profile.mjs', 'obsolete-agents.mjs', 'generate-skillsets.mjs']);
+    'skill-classification.mjs', 'profile.mjs', 'generate-skillsets.mjs']);
   for (const { path: file } of info.files) {
     const allowed = rootFiles.has(file) ||
-      (file.startsWith('scripts/') && scriptFiles.has(file.slice('scripts/'.length))) ||
-      /^agents\/[a-z0-9-]+\.md$/.test(file);
+      (file.startsWith('scripts/') && scriptFiles.has(file.slice('scripts/'.length)));
     assert.ok(allowed, `Unexpected packed file (catalogs and test data are forbidden): ${file}`);
   }
-  for (const required of ['package.json', 'server.js', 'rpc.js', 'agents/orchestrator.md']) {
+  for (const required of ['package.json', 'server.js', 'rpc.js', 'catalog-agents.mjs']) {
     assert.ok(info.files.some(file => file.path === required), `Missing packed file: ${required}`);
   }
-  report.checks.push('Packed files match the plugin allowlist and exclude catalogs and test data.');
+  assert.ok(!info.files.some(({ path: file }) => file.startsWith('agents/')), 'Plugin package must not include agent definitions');
+  report.checks.push('Packed files match the plugin allowlist and exclude agents, catalogs and test data.');
   const archive = dir('artifacts', info.filename);
   report.package = { name: info.name, version: info.version, archive, sha256: createHash('sha256').update(await readFile(archive)).digest('hex'), files: info.files.map(file => file.path) };
   console.log(`Package: ${info.name}@${info.version}\nSHA-256: ${report.package.sha256}\nFiles:\n${report.package.files.join('\n')}`);
@@ -310,12 +312,13 @@ try {
     await serve('no-catalog', installed, {}, async (request, plugins) => {
     assert.ok(plugins.data.some(plugin => plugin.id === 'ai-toolkit' && plugin.state?.status === 'active'), 'Toolkit plugin must be active');
     const agents = await request('/api/agent');
-    assert.ok(!agents.data.some(agent => agent.id === 'orchestrator'), 'Bundled orchestrator must not register by default');
+    assert.ok(!agents.data.some(agent => agent.id === 'orchestrator'), 'No plugin agent may register without a catalog');
     const { output } = await request('/api/rpc/ai-toolkit/list', {});
     assert.match(output.catalogMessage, /catalog.*(path|configure)/i);
     assert.deepEqual(output.skills, []);
-    report.checks.push('No catalog: no bundled orchestrator by default; RPC reports actionable catalog status.');
-    }, { phase: first });
+    assert.deepEqual(output.agents, []);
+    report.checks.push('No catalog: no plugin agents, even with registration opted in; RPC reports actionable catalog status.');
+    }, { registerAgents: true, phase: first });
     first.status = 'passed';
   } catch (error) {
     first.status = 'failed';
@@ -336,17 +339,23 @@ try {
       report.checks.push('File URL diagnostic: plugin active without a catalog; catalog workflow not tested.');
       return;
     }
+    const managedId = 'catalog-writer';
     const agents = await request('/api/agent');
-    const managedId = ['orchestrator', 'gameplay-developer'].find(id => agents.data.some(agent => agent.id === id));
-    assert.ok(managedId, 'A managed agent must register with process-only opt-in');
-    const agentOff = (await request('/api/rpc/ai-toolkit/toggle', { kind: 'agent', id: managedId })).output;
-    assert.equal(agentOff.agents.find(agent => agent.id === managedId)?.active, false);
-    const afterOff = await request('/api/agent');
-    assert.ok(!afterOff.data.some(agent => agent.id === managedId), 'Managed agent must be removed after disabling');
+    assert.ok(!agents.data.some(agent => agent.id === managedId), 'Catalog agents start unselected');
     const agentOn = (await request('/api/rpc/ai-toolkit/toggle', { kind: 'agent', id: managedId })).output;
     assert.equal(agentOn.agents.find(agent => agent.id === managedId)?.active, true);
     const afterOn = await request('/api/agent');
-    assert.ok(afterOn.data.some(agent => agent.id === managedId), 'Managed agent must return after re-enabling');
+    assert.deepEqual(afterOn.data.find(agent => agent.id === managedId).model, { providerID: 'openai', id: 'example', variant: 'high' });
+    const defaultView = (await request('/api/rpc/ai-toolkit/setDefaultAgent', { id: managedId })).output;
+    assert.equal(defaultView.defaultAgent, managedId);
+    assert.equal((await request('/api/agent')).data[0].id, managedId);
+    const agentOff = (await request('/api/rpc/ai-toolkit/toggle', { kind: 'agent', id: managedId })).output;
+    assert.equal(agentOff.agents.find(agent => agent.id === managedId)?.active, false);
+    assert.equal(agentOff.defaultAgent, null);
+    const afterOff = await request('/api/agent');
+    assert.ok(!afterOff.data.some(agent => agent.id === managedId), 'Managed agent must be removed after disabling');
+    await request('/api/rpc/ai-toolkit/toggle', { kind: 'agent', id: managedId });
+    await request('/api/rpc/ai-toolkit/setDefaultAgent', { id: managedId });
     const { output } = await request('/api/rpc/ai-toolkit/list', {});
     assert.ok(output.skills.some(skill => skill.id === 'sample' && skill.active));
     assert.ok(!output.catalogMessage);
@@ -367,6 +376,8 @@ try {
     assert.equal(saved.selectionSource, 'project');
     const selection = JSON.parse(await readFile(dir('project', '.opencode', 'ai-toolkit.json'), 'utf8'));
     assert.equal(selection.catalogId, 'smoke');
+    assert.deepEqual(selection.agents, [managedId]);
+    assert.equal(selection.defaultAgent, managedId);
     report.checks.push(`Explicit catalog: sample skill and minimal profile toggled and exported; ${managedId} toggled off/on with process-only opt-in.`);
     }, { registerAgents: !compare, phase: second });
     second.status = 'passed';
@@ -374,8 +385,26 @@ try {
     second.status = 'failed';
     second.error = error.stack ?? String(error);
   }
+  if (!compare && second.status === 'passed') {
+    const restored = { name: 'project-selection-reload', specifier: installed, status: 'pending' };
+    report.phases.push(restored);
+    try {
+      await serve('project-selection-reload', installed, { catalog: { path: dir('catalog') } }, async (request) => {
+        const view = (await request('/api/rpc/ai-toolkit/list', {})).output;
+        assert.equal(view.selectionSource, 'project');
+        assert.equal(view.defaultAgent, 'catalog-writer');
+        assert.equal(view.agents.find((item) => item.id === 'catalog-writer')?.active, true);
+        assert.equal((await request('/api/agent')).data[0].id, 'catalog-writer');
+        report.checks.push('Project agent selection and default survive a new OpenCode server.');
+      }, { registerAgents: true, phase: restored });
+      restored.status = 'passed';
+    } catch (error) {
+      restored.status = 'failed';
+      restored.error = error.stack ?? String(error);
+    }
+  }
   if (compare) report.gaps.push('Local-catalog and agent opt-in workflow not tested during file URL comparison');
-  report.success = first.status === 'passed' && second.status === 'passed' && !compare;
+  report.success = first.status === 'passed' && second.status === 'passed' && !compare && report.phases[2]?.status === 'passed';
   if (!report.success) process.exitCode = 1;
 } catch (error) {
   report.success = false;
