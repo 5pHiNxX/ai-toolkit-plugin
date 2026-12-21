@@ -111,8 +111,7 @@ filesystem supports it. Concurrent hostile filesystem changes cannot be
 completely excluded on every platform; avoid exporting into untrusted,
 concurrently modified project directories.
 
-## Source licensing
+## License
 
-The upstream v3.6.0 package metadata states ISC, but its source checkout has no
-license file. Distribution rights and a complete license notice must be
-confirmed before publishing this extracted package.
+This plugin is licensed under the [MIT License](LICENSE). Separately distributed
+catalogs and external skills are covered by their own licenses.
